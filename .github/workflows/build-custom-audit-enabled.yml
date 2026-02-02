@@ -1,0 +1,111 @@
+name: Build Custom Infisical - Audit Logs Enabled
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag_version:
+        description: 'Version tag (e.g., v1.0.0-audit)'
+        required: true
+        default: 'v1.0.0-audit'
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_NAME: raidel-a/infisical
+
+jobs:
+  build-and-push:
+    name: Build and Push Custom Image
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      packages: write
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v3
+      
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+      
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      
+      - name: Extract version from input
+        id: version
+        run: |
+          VERSION="${{ github.event.inputs.tag_version }}"
+          echo "version=${VERSION}" >> $GITHUB_OUTPUT
+          echo "short_sha=$(git rev-parse --short HEAD)" >> $GITHUB_OUTPUT
+      
+      - name: Generate Docker metadata
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          tags: |
+            type=raw,value=${{ steps.version.outputs.version }}
+            type=raw,value=latest-audit
+            type=sha,prefix=audit-
+      
+      - name: Build and push Docker image
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          file: Dockerfile.standalone-infisical
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          build-args: |
+            INFISICAL_PLATFORM_VERSION=${{ steps.version.outputs.version }}
+      
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v1
+        with:
+          tag_name: ${{ steps.version.outputs.version }}
+          name: Custom Build - ${{ steps.version.outputs.version }}
+          body: |
+            ## Custom Infisical Build - Audit Logs Enabled
+            
+            **Changes from official:**
+            - ✅ Audit logs enabled (`auditLogs: true`)
+            - ✅ 90-day retention (`auditLogsRetentionDays: 90`)
+            
+            **Docker Images:**
+            - `ghcr.io/${{ env.IMAGE_NAME }}:${{ steps.version.outputs.version }}`
+            - `ghcr.io/${{ env.IMAGE_NAME }}:latest-audit`
+            - `ghcr.io/${{ env.IMAGE_NAME }}:audit-${{ steps.version.outputs.short_sha }}`
+            
+            **Platforms:** linux/amd64, linux/arm64
+            
+            **Base Commit:** ${{ steps.version.outputs.short_sha }}
+          draft: false
+          prerelease: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      
+      - name: Summary
+        run: |
+          echo "## Build Complete! 🎉" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "**Version:** ${{ steps.version.outputs.version }}" >> $GITHUB_STEP_SUMMARY
+          echo "**Images published:**" >> $GITHUB_STEP_SUMMARY
+          echo "- \`ghcr.io/${{ env.IMAGE_NAME }}:${{ steps.version.outputs.version }}\`" >> $GITHUB_STEP_SUMMARY
+          echo "- \`ghcr.io/${{ env.IMAGE_NAME }}:latest-audit\`" >> $GITHUB_STEP_SUMMARY
+          echo "- \`ghcr.io/${{ env.IMAGE_NAME }}:audit-${{ steps.version.outputs.short_sha }}\`" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "**Deploy command:**" >> $GITHUB_STEP_SUMMARY
+          echo "\`\`\`bash" >> $GITHUB_STEP_SUMMARY
+          echo "docker pull ghcr.io/${{ env.IMAGE_NAME }}:${{ steps.version.outputs.version }}" >> $GITHUB_STEP_SUMMARY
+          echo "\`\`\`" >> $GITHUB_STEP_SUMMARY
