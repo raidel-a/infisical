@@ -1,12 +1,12 @@
-name: Build Custom Infisical - Audit Logs Enabled
+name: Build Custom Infisical - All Enterprise Features
 
 on:
   workflow_dispatch:
     inputs:
       tag_version:
-        description: 'Version tag (e.g., v1.0.0-audit)'
+        description: 'Version tag (e.g., v1.2.0-audit)'
         required: true
-        default: 'v1.0.0-audit'
+        default: 'v1.2.0-audit'
 
 env:
   REGISTRY: ghcr.io
@@ -61,11 +61,13 @@ jobs:
         with:
           context: .
           file: Dockerfile.standalone-infisical
-          platforms: linux/amd64,linux/arm64
+          platforms: linux/arm64
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
-          cache-from: type=gha
+          cache-from: |
+            type=gha
+            type=registry,ref=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:latest-audit
           cache-to: type=gha,mode=max
           build-args: |
             INFISICAL_PLATFORM_VERSION=${{ steps.version.outputs.version }}
@@ -76,18 +78,32 @@ jobs:
           tag_name: ${{ steps.version.outputs.version }}
           name: Custom Build - ${{ steps.version.outputs.version }}
           body: |
-            ## Custom Infisical Build - Audit Logs Enabled
+            ## Custom Infisical Build - All Enterprise Features Enabled
             
-            **Changes from official:**
-            - ✅ Audit logs enabled (`auditLogs: true`)
-            - ✅ 90-day retention (`auditLogsRetentionDays: 90`)
+            **Tier 1 Features (Core Security):**
+            - ✅ RBAC: Custom roles and fine-grained permissions
+            - ✅ Secret Approval: Approval workflows for secret changes
+            - ✅ Groups: Team-based permission management
+            - ✅ Enforce MFA: Force 2FA for all users (TOTP-based)
+            - ✅ IP Allowlisting: IP-based access control
+            - ✅ PIT Recovery: Point-in-time secret recovery
+            
+            **Tier 2 Features (Operational):**
+            - ✅ Custom Alerts: Webhook/email alerts on events
+            - ✅ Secret Rotation: Auto-rotate database passwords
+            - ✅ Project Templates: Standardize project setup
+            - ✅ Custom Rate Limits: Adjust API rate limits
+            
+            **Already Enabled:**
+            - ✅ Audit Logs: 90-day retention
+            - ✅ Secret Versioning: Enabled by default
             
             **Docker Images:**
             - `ghcr.io/${{ env.IMAGE_NAME }}:${{ steps.version.outputs.version }}`
             - `ghcr.io/${{ env.IMAGE_NAME }}:latest-audit`
             - `ghcr.io/${{ env.IMAGE_NAME }}:audit-${{ steps.version.outputs.short_sha }}`
             
-            **Platforms:** linux/amd64, linux/arm64
+            **Platform:** linux/arm64 (optimized for Apple Silicon)
             
             **Base Commit:** ${{ steps.version.outputs.short_sha }}
           draft: false
